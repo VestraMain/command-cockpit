@@ -7,6 +7,8 @@
 <script src="https://cdn.tailwindcss.com"></script>
 <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
 <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/prop-types@15/prop-types.min.js"></script>
+<script src="https://unpkg.com/recharts@2.12.7/umd/Recharts.js"></script>
 <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
 <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
 <style>
@@ -35,6 +37,8 @@
   .drawer-shadow { box-shadow: -24px 0 60px -10px rgba(0,0,0,.6); }
   .feed-row { border-left: 2px solid transparent; }
   .feed-row:hover { border-left-color:#6d28d9; background:#ffffff04; }
+  @keyframes flash { 0% { background:#a78bfa33; } 100% { background:transparent; } }
+  .feed-fresh { animation: flash 1.6s ease-out 1; }
 </style>
 </head>
 <body>
@@ -42,6 +46,7 @@
 
 <script type="text/babel" data-presets="react">
 const { useState, useMemo, useEffect, useRef } = React;
+const { LineChart, Line, BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Cell } = window.Recharts;
 
 /* ---------- ICONS (lucide) ---------- */
 const Icon = ({ name, className = "", size = 16, strokeWidth = 2 }) => {
@@ -275,9 +280,88 @@ function App() {
   const agentTasksRunning = tasks.filter(t => t.status === "InProgress" && t.assignee !== "Me").length;
   const decisionsNeeded = inbox.filter(i => !i.resolved).length;
 
+  // Synthetic 7-day throughput (deterministic so charts feel real but stable)
+  const throughput7d = useMemo(() => {
+    const days = ["Thu","Fri","Sat","Sun","Mon","Tue","Wed"];
+    const seed = (i,s)=> Math.abs(Math.sin((i+1)*s)*9 + Math.cos((i+2)*s*1.3)*4) | 0;
+    return days.map((day,i) => {
+      const h = 4 + seed(i,2.1);
+      const c = 2 + seed(i,3.7);
+      const x = 1 + seed(i,5.3);
+      return { day, Hermes:h, "Claude Code":c, "Claude Chat":x, total: h+c+x };
+    });
+  }, []);
+
+  const tasksPerProject = useMemo(() => projects.map(p => {
+    const own = tasks.filter(t => t.project === p.id);
+    return {
+      name: p.name,
+      short: p.name.split(/[\s—-]/)[0].slice(0,10),
+      open:       own.filter(t => t.status==="Backlog" || t.status==="Waiting").length,
+      inProgress: own.filter(t => t.status==="InProgress").length,
+      done:       own.filter(t => t.status==="Done").length,
+      color: PROJECT_TYPES[p.type].color,
+    };
+  }), [projects, tasks]);
+
   const addFeed = (agent, text, project=null) => {
-    setFeed(f => [{ id: `f${Date.now()}`, agent, text, project, t:"now" }, ...f].slice(0,40));
+    setFeed(f => [{ id: `f${Date.now()}-${Math.random().toString(36).slice(2,6)}`, agent, text, project, t:"now", fresh:true }, ...f].slice(0,40));
   };
+
+  /* ---------- LIVE FEED SIMULATION ---------- */
+  const [simOn, setSimOn] = useState(true);
+  useEffect(() => {
+    if (!simOn) return;
+    const AGENTS = ["Hermes","Claude Code","Claude Chat"];
+    const TEMPLATES = {
+      "Hermes": [
+        p => `Synced ${p?.name||"inbox"} — ${2 + (Math.random()*8|0)} updates`,
+        p => `Summarized ${1 + (Math.random()*6|0)} new emails`,
+        p => `Filed digest into ${p?.name||"Notes"}`,
+        p => `Scheduled follow-up on ${p?.name||"open thread"}`,
+        p => `Archived ${3 + (Math.random()*12|0)} low-priority items`,
+        p => `Drafted reply for ${p?.name||"pending message"}`,
+      ],
+      "Claude Code": [
+        p => `Pushed commit to ${p?.name||"repo"} — ${["refactor","fix","test","feat"][Math.random()*4|0]}`,
+        p => `Tests passing on ${p?.name||"branch"} (${3+(Math.random()*40|0)}/${3+(Math.random()*40|0)})`,
+        p => `Opened PR #${100+(Math.random()*200|0)} on ${p?.name||"repo"}`,
+        p => `Linted ${1+(Math.random()*30|0)} files in ${p?.name||"workspace"}`,
+        p => `Resolved type errors in ${p?.name||"module"}`,
+      ],
+      "Claude Chat": [
+        p => `Drafted ${1+(Math.random()*4|0)} positioning options for ${p?.name||"brief"}`,
+        p => `Brainstormed ${p?.name||"open question"} — ${3+(Math.random()*6|0)} ideas saved`,
+        p => `Reviewed notes from ${p?.name||"last session"}`,
+        p => `Summarized weekly digest for ${p?.name||"team"}`,
+      ],
+    };
+    const activeProjs = projects.filter(p => p.status==="Active");
+    let timer;
+    const tick = () => {
+      const agent = AGENTS[Math.random()*AGENTS.length|0];
+      const proj  = activeProjs[Math.random()*activeProjs.length|0];
+      const tmpl  = TEMPLATES[agent][Math.random()*TEMPLATES[agent].length|0];
+      addFeed(agent, tmpl(proj), proj.id);
+      timer = setTimeout(tick, 6000 + Math.random()*4000); // 6–10s
+    };
+    timer = setTimeout(tick, 4000); // first event after 4s
+    return () => clearTimeout(timer);
+  }, [simOn, projects]);
+
+  // Age existing "now" tags forward so the feed feels temporal
+  useEffect(() => {
+    const i = setInterval(() => {
+      setFeed(f => f.map((e,idx) => {
+        if (e.t === "now" && idx > 0) return { ...e, t: "1m", fresh:false };
+        if (e.t === "1m") return { ...e, t: "2m" };
+        if (e.t === "2m") return { ...e, t: "3m" };
+        if (e.t === "3m") return { ...e, t: "5m" };
+        return e;
+      }));
+    }, 60000);
+    return () => clearInterval(i);
+  }, []);
 
   /* ---------- HOTKEY: ⌘K / Ctrl+K ---------- */
   useEffect(() => {
@@ -522,14 +606,20 @@ function App() {
         <div className="h-full flex flex-col">
           <div className="px-4 py-3 border-b border-white/5 flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <span className="pulse-dot pulse-green" />
+              <span className={`pulse-dot ${simOn ? "pulse-green" : "pulse-gray"}`} />
               <span className="text-[13px] font-semibold">Live Feed</span>
             </div>
-            <span className="text-[11px] text-gray-500">{feed.length} events</span>
+            <div className="flex items-center gap-2">
+              <button onClick={()=>setSimOn(s=>!s)} title={simOn?"Pause simulation":"Resume simulation"}
+                className="w-6 h-6 rounded-md border border-white/10 hover:border-violet-500/40 flex items-center justify-center text-gray-400 hover:text-violet-300">
+                <Icon name={simOn?"Pause":"Play"} size={11}/>
+              </button>
+              <span className="text-[11px] text-gray-500">{feed.length}</span>
+            </div>
           </div>
           <div className="flex-1 overflow-y-auto scroll-fade py-2">
             {feed.map(e => (
-              <div key={e.id} className="feed-row px-4 py-2.5">
+              <div key={e.id} className={`feed-row px-4 py-2.5 ${e.fresh ? "feed-fresh" : ""}`}>
                 <div className="flex items-center gap-2 text-[11px] text-gray-500">
                   <span style={{color: e.agent==="Hermes" ? "#0ea5e9" : e.agent==="Claude Code" ? "#6d28d9" : "#10b981"}} className="font-semibold">{e.agent}</span>
                   <span>·</span>
@@ -561,6 +651,62 @@ function App() {
         <KPI label="Active Projects"     value={activeProjects}   icon="FolderKanban" accent="#0ea5e9" hint={`${projects.length} total`} />
         <KPI label="Agent Tasks Running" value={agentTasksRunning} icon="Bot"          accent="#10b981" hint={`${activeAgents} agents online`} />
         <KPI label="Decisions Needed"    value={decisionsNeeded}  icon="AlertCircle"  accent="#f59e0b" hint="awaiting your input" />
+      </div>
+
+      <div className="grid grid-cols-5 gap-4">
+        <div className="card p-5 col-span-2">
+          <SectionTitle action={<span className="text-[11px] text-gray-500">last 7 days</span>}>Agent Throughput</SectionTitle>
+          <div className="flex items-end gap-6 mb-3">
+            <div>
+              <div className="text-[28px] font-bold leading-none">{throughput7d.reduce((s,d)=>s+d.total,0)}</div>
+              <div className="text-[11px] text-gray-500 mt-1">events this week</div>
+            </div>
+            <div className="flex items-center gap-4 text-[11px]">
+              {[["Hermes","#0ea5e9"],["Claude Code","#6d28d9"],["Claude Chat","#10b981"]].map(([n,c])=>(
+                <span key={n} className="flex items-center gap-1.5 text-gray-400">
+                  <span className="w-2 h-2 rounded-full" style={{background:c}} /> {n}
+                </span>
+              ))}
+            </div>
+          </div>
+          <div style={{width:"100%", height:140}}>
+            <ResponsiveContainer>
+              <LineChart data={throughput7d} margin={{top:5,right:8,bottom:0,left:-22}}>
+                <CartesianGrid stroke="#ffffff08" vertical={false} />
+                <XAxis dataKey="day" stroke="#6b7280" tick={{fontSize:10}} tickLine={false} axisLine={false} />
+                <YAxis stroke="#6b7280" tick={{fontSize:10}} tickLine={false} axisLine={false} width={28} />
+                <Tooltip contentStyle={{background:"#13131a", border:"1px solid #ffffff14", borderRadius:8, fontSize:12}} cursor={{stroke:"#ffffff14"}} />
+                <Line type="monotone" dataKey="Hermes"      stroke="#0ea5e9" strokeWidth={2.5} dot={{r:2.5, strokeWidth:0, fill:"#0ea5e9"}} activeDot={{r:4}} />
+                <Line type="monotone" dataKey="Claude Code" stroke="#a78bfa" strokeWidth={2.5} dot={{r:2.5, strokeWidth:0, fill:"#a78bfa"}} activeDot={{r:4}} />
+                <Line type="monotone" dataKey="Claude Chat" stroke="#10b981" strokeWidth={2.5} dot={{r:2.5, strokeWidth:0, fill:"#10b981"}} activeDot={{r:4}} />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+
+        <div className="card p-5 col-span-3">
+          <SectionTitle action={<span className="text-[11px] text-gray-500">open · in progress · done</span>}>Tasks per Project</SectionTitle>
+          <div style={{width:"100%", height:170}}>
+            <ResponsiveContainer>
+              <BarChart data={tasksPerProject} margin={{top:5,right:8,bottom:0,left:-22}} barCategoryGap="22%">
+                <CartesianGrid stroke="#ffffff08" vertical={false} />
+                <XAxis dataKey="short" stroke="#6b7280" tick={{fontSize:10}} tickLine={false} axisLine={false} interval={0} />
+                <YAxis stroke="#6b7280" tick={{fontSize:10}} tickLine={false} axisLine={false} width={28} allowDecimals={false} />
+                <Tooltip contentStyle={{background:"#13131a", border:"1px solid #ffffff14", borderRadius:8, fontSize:12}} cursor={{fill:"#ffffff05"}}
+                  labelFormatter={(label, payload)=> payload?.[0]?.payload?.name || label} />
+                <Bar dataKey="open"  stackId="t" radius={[0,0,0,0]}>
+                  {tasksPerProject.map((d,i)=>(<Cell key={i} fill={d.color} fillOpacity={0.35} />))}
+                </Bar>
+                <Bar dataKey="inProgress" stackId="t" radius={[0,0,0,0]}>
+                  {tasksPerProject.map((d,i)=>(<Cell key={i} fill={d.color} fillOpacity={0.7} />))}
+                </Bar>
+                <Bar dataKey="done"  stackId="t" radius={[4,4,0,0]}>
+                  {tasksPerProject.map((d,i)=>(<Cell key={i} fill={d.color} fillOpacity={1} />))}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
       </div>
 
       <div className="grid grid-cols-3 gap-4">
@@ -743,6 +889,36 @@ function App() {
   const PRIORITY = { high:"#ef4444", med:"#f59e0b", low:"#6b7280" };
 
   const Tasks = () => {
+    const [dragId, setDragId] = useState(null);
+    const [dragOverCol, setDragOverCol] = useState(null);
+
+    const onDragStart = (e, t) => {
+      setDragId(t.id);
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", t.id);
+    };
+    const onDragEnd = () => { setDragId(null); setDragOverCol(null); };
+    const onDragOverCol = (e, colId) => {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "move";
+      if (dragOverCol !== colId) setDragOverCol(colId);
+    };
+    const onDropCol = (e, colId) => {
+      e.preventDefault();
+      const id = e.dataTransfer.getData("text/plain") || dragId;
+      if (!id) return;
+      setTasks(ts => {
+        const t = ts.find(x => x.id===id);
+        if (!t || t.status===colId) return ts;
+        const p = projectById[t.project];
+        addFeed(t.assignee==="Me" ? "Hermes" : t.assignee,
+          `Moved "${t.title}" → ${COLS.find(c=>c.id===colId).label}`, t.project);
+        return ts.map(x => x.id===id ? {...x, status:colId} : x);
+      });
+      setDragId(null);
+      setDragOverCol(null);
+    };
+
     const filtered = tasks.filter(t => {
       if (taskFilter==="Mine") return t.assignee==="Me";
       if (taskFilter==="Agent Tasks") return t.assignee!=="Me";
@@ -754,7 +930,7 @@ function App() {
         <div className="flex items-center justify-between">
           <div>
             <h2 className="text-xl font-semibold">Tasks</h2>
-            <p className="text-[12px] text-gray-500 mt-1">{tasks.length} total · {openTasks} open</p>
+            <p className="text-[12px] text-gray-500 mt-1">{tasks.length} total · {openTasks} open · drag cards between columns</p>
           </div>
           <div className="flex items-center gap-2">
             <div className="flex bg-[#13131a] border border-white/5 rounded-lg p-1">
@@ -771,8 +947,14 @@ function App() {
         <div className="grid grid-cols-4 gap-4">
           {COLS.map(col => {
             const items = filtered.filter(t => t.status===col.id);
+            const isTarget = dragOverCol === col.id;
             return (
-              <div key={col.id} className="card p-3 min-h-[500px]">
+              <div key={col.id}
+                onDragOver={(e)=>onDragOverCol(e, col.id)}
+                onDragLeave={()=>setDragOverCol(c => c===col.id ? null : c)}
+                onDrop={(e)=>onDropCol(e, col.id)}
+                className={`card p-3 min-h-[500px] transition-colors ${isTarget ? "ring-2" : ""}`}
+                style={isTarget ? { boxShadow:`0 0 0 2px ${col.accent}66`, background:`${col.accent}0a` } : {}}>
                 <div className="flex items-center justify-between px-1 mb-3">
                   <div className="flex items-center gap-2">
                     <span className="w-2 h-2 rounded-full" style={{background: col.accent}} />
@@ -780,11 +962,16 @@ function App() {
                   </div>
                   <span className="text-[11px] text-gray-500">{items.length}</span>
                 </div>
-                <div className="space-y-2">
+                <div className="space-y-2 min-h-[40px]">
                   {items.map(t => {
                     const p = projectById[t.project];
+                    const dragging = dragId === t.id;
                     return (
-                      <div key={t.id} className="grab card p-3 border-white/5 hover:border-violet-500/30">
+                      <div key={t.id}
+                        draggable
+                        onDragStart={(e)=>onDragStart(e, t)}
+                        onDragEnd={onDragEnd}
+                        className={`grab card p-3 border-white/5 hover:border-violet-500/30 select-none transition ${dragging ? "opacity-40 scale-[0.98]" : ""}`}>
                         <div className="text-[12.5px] text-gray-200 leading-snug">{t.title}</div>
                         <div className="flex items-center gap-2 mt-2 text-[11px] text-gray-500">
                           <span className="w-1.5 h-1.5 rounded-full" style={{background: PRIORITY[t.priority]}} />
@@ -798,6 +985,9 @@ function App() {
                       </div>
                     );
                   })}
+                  {isTarget && items.length===0 && (
+                    <div className="text-center text-[11px] text-gray-500 py-6 border-2 border-dashed border-white/10 rounded-lg">drop here</div>
+                  )}
                 </div>
               </div>
             );
