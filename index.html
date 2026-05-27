@@ -1,0 +1,1141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Command — Personal AI OS</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
+<style>
+  :root { color-scheme: dark; }
+  html, body, #root { height: 100%; }
+  body { background:#0b0b0f; color:#e5e7eb; font-family: Inter, system-ui, -apple-system, sans-serif; -webkit-font-smoothing: antialiased; }
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background:#1f1f2a; border-radius: 8px; }
+  ::-webkit-scrollbar-thumb:hover { background:#2a2a38; }
+  .card { background:#13131a; border:1px solid #ffffff08; border-radius: 12px; transition: transform .15s ease, box-shadow .15s ease, border-color .15s ease; }
+  .card-hover:hover { transform: translateY(-2px); box-shadow: 0 10px 30px rgba(0,0,0,.35); border-color:#ffffff14; }
+  .pill-active { background: linear-gradient(180deg,#6d28d9,#5b21b6); box-shadow: inset 0 1px 0 #ffffff1a, 0 6px 16px -6px #6d28d9aa; }
+  .pulse-dot { position: relative; display:inline-block; width:8px; height:8px; border-radius:9999px; }
+  .pulse-dot::after { content:""; position:absolute; inset:-3px; border-radius:9999px; opacity:.5; animation: pulse 1.8s ease-out infinite; }
+  .pulse-green { background:#10b981; } .pulse-green::after { box-shadow: 0 0 0 0 #10b98166; }
+  .pulse-amber { background:#f59e0b; } .pulse-amber::after { box-shadow: 0 0 0 0 #f59e0b66; }
+  .pulse-gray  { background:#6b7280; } .pulse-gray::after  { display:none; }
+  @keyframes pulse { 0% { transform: scale(.8); opacity:.7; } 70% { transform: scale(1.8); opacity:0; } 100% { opacity:0; } }
+  .grab { cursor: grab; } .grab:active { cursor: grabbing; }
+  .ring-status { box-shadow: inset 0 0 0 2px var(--ring); }
+  .scroll-fade { mask-image: linear-gradient(180deg, transparent 0, #000 12px, #000 calc(100% - 12px), transparent 100%); }
+  .kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; padding: 2px 6px; border-radius:6px; background:#1a1a24; border:1px solid #ffffff10; color:#9ca3af; }
+  .divider { height:1px; background:#ffffff08; }
+  .modal-backdrop { background: rgba(5,5,10,.7); backdrop-filter: blur(6px); }
+  .drawer-shadow { box-shadow: -24px 0 60px -10px rgba(0,0,0,.6); }
+  .feed-row { border-left: 2px solid transparent; }
+  .feed-row:hover { border-left-color:#6d28d9; background:#ffffff04; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script type="text/babel" data-presets="react">
+const { useState, useMemo, useEffect, useRef } = React;
+
+/* ---------- ICONS (lucide) ---------- */
+const Icon = ({ name, className = "", size = 16, strokeWidth = 2 }) => {
+  const ref = useRef(null);
+  useEffect(() => {
+    if (ref.current && window.lucide) {
+      ref.current.innerHTML = "";
+      const svg = window.lucide.createElement(window.lucide.icons[name] || window.lucide.icons["Circle"]);
+      svg.setAttribute("width", size); svg.setAttribute("height", size); svg.setAttribute("stroke-width", strokeWidth);
+      svg.setAttribute("class", className);
+      ref.current.appendChild(svg);
+    }
+  }, [name, className, size, strokeWidth]);
+  return <span ref={ref} className="inline-flex" />;
+};
+
+/* ---------- SAMPLE DATA ---------- */
+const PROJECT_TYPES = {
+  "Client Work":   { color: "#6d28d9", soft: "#6d28d922" },
+  "Personal Build":{ color: "#0ea5e9", soft: "#0ea5e922" },
+  "Research":      { color: "#10b981", soft: "#10b98122" },
+  "Life Ops":      { color: "#f59e0b", soft: "#f59e0b22" },
+};
+const STATUS_RING = {
+  Active:  { color:"#10b981", label:"Active" },
+  Paused:  { color:"#f59e0b", label:"Paused" },
+  Backlog: { color:"#6b7280", label:"Backlog" },
+};
+
+const INITIAL_PROJECTS = [
+  { id:"p1", name:"Vestra Strategies",        type:"Client Work",    status:"Active",  last:"12m ago", agents:["Hermes","Claude Code"], desc:"Brand strategy + GTM rebuild for boutique strategy firm.", tasks:["Finalize Q3 narrative deck","Audit competitor positioning","Schedule founder interview"], docs:["Vestra-Strategy-v3.md","Brand-Voice-Guide.pdf"], notes:"Founder wants tighter messaging on the AI-first angle." },
+  { id:"p2", name:"MISE — iPad Menu Platform",type:"Personal Build", status:"Active",  last:"2h ago",  agents:["Claude Code"],          desc:"Native iPad menu/ordering platform for fine-dining ops.", tasks:["Wire Stripe Connect","Build menu builder v2","Onboarding flow polish"], docs:["MISE-Architecture.md","Menu-Schema.json"], notes:"Camelia is the design partner restaurant." },
+  { id:"p3", name:"Camelia Modern Mexican",   type:"Client Work",    status:"Active",  last:"yesterday",agents:["Hermes"],              desc:"Restaurant ops, brand site, and MISE pilot location.", tasks:["Soft-launch event plan","Menu copy pass","POS integration check"], docs:["Camelia-Brand.md","Launch-Plan.pdf"], notes:"Pilot deployment for MISE. Owner needs weekly digest." },
+  { id:"p4", name:"Vibrant Bond App",         type:"Personal Build", status:"Paused",  last:"3d ago",  agents:[],                       desc:"Couples connection app — paused pending design refresh.", tasks:["Refresh visual system","Re-scope MVP","Decide on auth provider"], docs:["Vibrant-Concept.md"], notes:"Resume after MISE ships v1." },
+  { id:"p5", name:"Denver Studio Space",      type:"Life Ops",       status:"Active",  last:"4h ago",  agents:["Hermes"],               desc:"New studio buildout — lease, furniture, network, lighting.", tasks:["Confirm electrician","Order standing desk","Set up mesh wifi"], docs:["Studio-Buildout.md","Lease.pdf"], notes:"Target move-in: end of month." },
+  { id:"p6", name:"Lexus IS250 Repair",       type:"Life Ops",       status:"Backlog", last:"1w ago",  agents:[],                       desc:"Suspension + brake refresh. Quotes pending.", tasks:["Get 2nd quote","Decide OEM vs aftermarket"], docs:[], notes:"Low priority." },
+  { id:"p7", name:"Claude Code Tooling",      type:"Personal Build", status:"Active",  last:"38m ago", agents:["Claude Code","Hermes"], desc:"Internal CLI + skills for orchestrating multi-agent workflows.", tasks:["Ship skill: github-pr-workflow","Refactor agent runner","Write changelog automation"], docs:["Tooling-Roadmap.md","Skills-Index.md"], notes:"Eats its own dog food." },
+];
+
+const INITIAL_AGENTS = [
+  { id:"a1", name:"Hermes",      model:"Multi-model · orchestrator", status:"Running", last:"Synced inbox & summarized 7 emails", today: 14, history:[
+    "Summarized Camelia weekly digest",
+    "Pulled Vestra competitor mentions",
+    "Drafted reply to landlord re: studio",
+    "Synced inbox & summarized 7 emails",
+  ]},
+  { id:"a2", name:"Claude Code", model:"claude-sonnet · coder",       status:"Running", last:"Opened PR #142 on MISE — menu builder v2", today: 9, history:[
+    "Wrote tests for Stripe Connect adapter",
+    "Refactored menu schema validators",
+    "Opened PR #142 on MISE — menu builder v2",
+  ]},
+  { id:"a3", name:"Claude Chat", model:"claude-opus · thinking",      status:"Idle",    last:"Drafted positioning options for Vestra", today: 3, history:[
+    "Brainstormed studio layout options",
+    "Drafted positioning options for Vestra",
+  ]},
+];
+
+const INITIAL_TASKS = [
+  { id:"t1", title:"Review MISE PR #142 — menu builder v2",     project:"p2", assignee:"Me",           priority:"high",   age:"2h",  status:"Waiting" },
+  { id:"t2", title:"Approve Vestra Q3 narrative deck",           project:"p1", assignee:"Me",           priority:"high",   age:"5h",  status:"Waiting" },
+  { id:"t3", title:"Camelia weekly digest",                      project:"p3", assignee:"Hermes",       priority:"med",    age:"1d",  status:"InProgress" },
+  { id:"t4", title:"Audit competitor positioning",               project:"p1", assignee:"Claude Chat",  priority:"med",    age:"3h",  status:"InProgress" },
+  { id:"t5", title:"Wire Stripe Connect onboarding",             project:"p2", assignee:"Claude Code",  priority:"high",   age:"6h",  status:"InProgress" },
+  { id:"t6", title:"Confirm electrician — studio",               project:"p5", assignee:"Me",           priority:"med",    age:"2d",  status:"Backlog" },
+  { id:"t7", title:"Refresh Vibrant visual system",              project:"p4", assignee:"Me",           priority:"low",    age:"3d",  status:"Backlog" },
+  { id:"t8", title:"Schedule founder interview — Vestra",        project:"p1", assignee:"Hermes",       priority:"med",    age:"1d",  status:"Done" },
+  { id:"t9", title:"Order standing desk",                        project:"p5", assignee:"Hermes",       priority:"low",    age:"1d",  status:"Done" },
+  { id:"t10",title:"Write changelog automation",                 project:"p7", assignee:"Claude Code",  priority:"med",    age:"4h",  status:"InProgress" },
+  { id:"t11",title:"Decide OEM vs aftermarket — IS250",          project:"p6", assignee:"Me",           priority:"low",    age:"1w",  status:"Backlog" },
+];
+
+const INITIAL_INBOX = [
+  { id:"i1", kind:"Approval", title:"Approve Vestra Q3 narrative deck",        project:"p1", flaggedBy:"Hermes",      when:"5h ago",  resolved:false },
+  { id:"i2", kind:"Review",   title:"Review MISE PR #142 — menu builder v2",   project:"p2", flaggedBy:"Claude Code", when:"2h ago",  resolved:false },
+  { id:"i3", kind:"Decision", title:"OEM vs aftermarket parts for IS250",      project:"p6", flaggedBy:"Me",          when:"1d ago",  resolved:false },
+  { id:"i4", kind:"FYI",      title:"Camelia POS integration test passed",     project:"p3", flaggedBy:"Hermes",      when:"30m ago", resolved:false },
+  { id:"i5", kind:"Approval", title:"Sign electrician quote — studio",         project:"p5", flaggedBy:"Hermes",      when:"6h ago",  resolved:false },
+];
+
+const INITIAL_DOCS = [
+  { id:"d1", title:"Vestra-Strategy-v3.md",    project:"p1", type:"Strategy",  modified:"today" },
+  { id:"d2", title:"MISE-Architecture.md",     project:"p2", type:"Code",      modified:"yesterday" },
+  { id:"d3", title:"Camelia-Launch-Plan.pdf",  project:"p3", type:"Proposal",  modified:"2d ago" },
+  { id:"d4", title:"Studio-Buildout.md",       project:"p5", type:"Notes",     modified:"4h ago" },
+  { id:"d5", title:"Tooling-Roadmap.md",       project:"p7", type:"Notes",     modified:"today" },
+  { id:"d6", title:"Brand-Voice-Guide.pdf",    project:"p1", type:"Reference", modified:"1w ago" },
+  { id:"d7", title:"Menu-Schema.json",         project:"p2", type:"Code",      modified:"38m ago" },
+  { id:"d8", title:"Vibrant-Concept.md",       project:"p4", type:"Brief",     modified:"5d ago" },
+];
+const DOC_ICONS = { Strategy:"Compass", Brief:"FileText", Proposal:"FileSignature", Code:"Code2", Notes:"NotebookPen", Reference:"BookOpen" };
+
+const INITIAL_RADAR = [
+  { id:"r1", topic:"Apple Intelligence on iPad — menu UX implications", why:"MISE runs on iPad. New on-device models could unlock offline menu personalization.", added:"2d ago", status:"Watching" },
+  { id:"r2", topic:"Claude Code skills ecosystem",                       why:"Building tooling on top — track upstream patterns.",                            added:"today",  status:"Acting" },
+  { id:"r3", topic:"Restaurant POS API consolidations (Toast, Square)",  why:"Direct impact on MISE integration roadmap.",                                    added:"1w ago", status:"Watching" },
+  { id:"r4", topic:"Denver creative-studio coworking rates",             why:"Benchmark for studio sublease decision.",                                       added:"3d ago", status:"Archived" },
+  { id:"r5", topic:"Vibe-coding agents — multi-agent orchestration",     why:"Inform Hermes architecture direction.",                                         added:"5d ago", status:"Watching" },
+];
+
+const INSTALLABLE = [
+  { id:"inv", name:"Invoice Tracker",   icon:"Receipt",       desc:"Send, track, and chase invoices." },
+  { id:"soc", name:"Social Scheduler",  icon:"CalendarClock", desc:"Queue posts across channels." },
+  { id:"seo", name:"SEO Monitor",       icon:"LineChart",     desc:"Rankings, backlinks, alerts." },
+  { id:"lead",name:"Lead Tracker",      icon:"UserPlus",      desc:"Pipeline + follow-up nudges." },
+  { id:"time",name:"Time Logger",       icon:"Timer",         desc:"Per-project time, auto-tagged." },
+  { id:"vlt", name:"API Key Vault",     icon:"KeyRound",      desc:"Encrypted secrets store." },
+  { id:"plib",name:"Prompt Library",    icon:"Sparkles",      desc:"Versioned prompts + variables." },
+  { id:"hook",name:"Webhook Log",       icon:"Webhook",       desc:"Inbound/outbound webhook stream." },
+];
+
+const INITIAL_FEED = [
+  { id:"f1",  agent:"Claude Code", text:"Opened PR #142 on MISE — menu builder v2",       project:"p2", t:"now" },
+  { id:"f2",  agent:"Hermes",      text:"Summarized 7 emails — 2 need your decision",     project:null, t:"3m" },
+  { id:"f3",  agent:"Hermes",      text:"Synced Camelia weekly metrics",                  project:"p3", t:"12m" },
+  { id:"f4",  agent:"Claude Code", text:"Tests passing on Stripe Connect adapter",        project:"p2", t:"38m" },
+  { id:"f5",  agent:"Claude Chat", text:"Drafted 3 positioning options for Vestra",       project:"p1", t:"1h" },
+  { id:"f6",  agent:"Hermes",      text:"Filed electrician quote in Studio docs",         project:"p5", t:"2h" },
+  { id:"f7",  agent:"Claude Code", text:"Refactored menu schema validators",              project:"p2", t:"3h" },
+  { id:"f8",  agent:"Hermes",      text:"Scheduled founder interview — Vestra (Thu 2pm)", project:"p1", t:"5h" },
+  { id:"f9",  agent:"Hermes",      text:"Archived 14 newsletter emails",                  project:null, t:"6h" },
+  { id:"f10", agent:"Claude Chat", text:"Brainstormed studio layout — 4 options saved",   project:"p5", t:"7h" },
+];
+
+const MY_DAY = [
+  { id:"md1", title:"Review MISE PR #142",                 done:false, project:"p2" },
+  { id:"md2", title:"Approve Vestra Q3 narrative deck",    done:false, project:"p1" },
+  { id:"md3", title:"Camelia owner — 30min call",          done:false, project:"p3" },
+  { id:"md4", title:"Sign electrician quote",              done:true,  project:"p5" },
+  { id:"md5", title:"Decide OEM vs aftermarket IS250",     done:false, project:"p6" },
+];
+
+const NAV = [
+  { id:"home",     label:"Home",      icon:"LayoutDashboard" },
+  { id:"projects", label:"Projects",  icon:"FolderKanban" },
+  { id:"agents",   label:"Agents",    icon:"Bot" },
+  { id:"tasks",    label:"Tasks",     icon:"CheckSquare" },
+  { id:"inbox",    label:"Inbox",     icon:"Inbox" },
+  { id:"docs",     label:"Docs",      icon:"FileText" },
+  { id:"radar",    label:"Radar",     icon:"Radar" },
+];
+
+/* ---------- UI PRIMITIVES ---------- */
+const Badge = ({ children, color="#6b7280", soft }) => (
+  <span style={{ color, background: soft || `${color}1f`, borderColor:`${color}33` }}
+    className="text-[11px] px-2 py-[2px] rounded-md border font-medium tracking-wide">{children}</span>
+);
+
+const KPI = ({ label, value, trend, hint, icon, accent="#6d28d9" }) => (
+  <div className="card card-hover p-5 flex items-start justify-between">
+    <div>
+      <div className="text-[11px] uppercase tracking-wider text-gray-500 font-medium">{label}</div>
+      <div className="text-[32px] leading-tight font-bold mt-1 text-gray-100">{value}</div>
+      {hint && <div className="text-[12px] text-gray-500 mt-1">{hint}</div>}
+    </div>
+    <div className="w-9 h-9 rounded-lg flex items-center justify-center" style={{ background: `${accent}1f`, color: accent }}>
+      <Icon name={icon} size={18} />
+    </div>
+  </div>
+);
+
+const SectionTitle = ({ children, action }) => (
+  <div className="flex items-center justify-between mb-3">
+    <h3 className="text-[13px] uppercase tracking-wider text-gray-400 font-semibold">{children}</h3>
+    {action}
+  </div>
+);
+
+const StatusDot = ({ status }) => {
+  const map = { Running:"pulse-green", Idle:"pulse-gray", Waiting:"pulse-amber" };
+  return <span className={`pulse-dot ${map[status]||"pulse-gray"}`} />;
+};
+
+/* ---------- APP ---------- */
+/* ---------- PERSISTENCE ---------- */
+const LS_KEY = "command.v1";
+const loadLS = () => {
+  try { return JSON.parse(localStorage.getItem(LS_KEY) || "{}"); } catch { return {}; }
+};
+const usePersisted = (key, initial) => {
+  const saved = loadLS();
+  const [val, setVal] = useState(saved[key] !== undefined ? saved[key] : initial);
+  useEffect(() => {
+    const cur = loadLS();
+    cur[key] = val;
+    try { localStorage.setItem(LS_KEY, JSON.stringify(cur)); } catch {}
+  }, [key, val]);
+  return [val, setVal];
+};
+
+/* ---------- FUZZY MATCH ---------- */
+function fuzzyScore(query, text) {
+  if (!query) return 0;
+  const q = query.toLowerCase(), t = text.toLowerCase();
+  if (t.includes(q)) return 1000 - t.indexOf(q); // prefer earlier matches
+  let qi = 0, score = 0, streak = 0, lastIdx = -1;
+  for (let ti = 0; ti < t.length && qi < q.length; ti++) {
+    if (t[ti] === q[qi]) {
+      score += 10;
+      if (lastIdx === ti - 1) { streak++; score += streak * 5; } else { streak = 0; }
+      if (ti === 0 || t[ti-1] === " " || t[ti-1] === "-") score += 15;
+      lastIdx = ti; qi++;
+    }
+  }
+  return qi === q.length ? score : 0;
+}
+
+function App() {
+  const [active, setActive] = usePersisted("active", "home");
+  const [projects] = useState(INITIAL_PROJECTS);
+  const [agents] = useState(INITIAL_AGENTS);
+  const [tasks, setTasks] = usePersisted("tasks", INITIAL_TASKS);
+  const [inbox, setInbox] = usePersisted("inbox", INITIAL_INBOX);
+  const [docs] = useState(INITIAL_DOCS);
+  const [radar] = useState(INITIAL_RADAR);
+  const [feed, setFeed] = usePersisted("feed", INITIAL_FEED);
+  const [myDay, setMyDay] = usePersisted("myDay", MY_DAY);
+  const [drawerProject, setDrawerProject] = useState(null);
+  const [feedOpen, setFeedOpen] = usePersisted("feedOpen", true);
+  const [installOpen, setInstallOpen] = useState(false);
+  const [newTaskOpen, setNewTaskOpen] = useState(false);
+  const [installed, setInstalled] = usePersisted("installed", []);
+  const [taskFilter, setTaskFilter] = useState("All");
+  const [docProjectFilter, setDocProjectFilter] = useState("all");
+  const [search, setSearch] = useState("");
+  const [paletteOpen, setPaletteOpen] = useState(false);
+
+  const projectById = useMemo(() => Object.fromEntries(projects.map(p=>[p.id,p])), [projects]);
+  const activeAgents = agents.filter(a => a.status === "Running").length;
+  const openTasks = tasks.filter(t => t.status !== "Done").length;
+  const activeProjects = projects.filter(p => p.status === "Active").length;
+  const agentTasksRunning = tasks.filter(t => t.status === "InProgress" && t.assignee !== "Me").length;
+  const decisionsNeeded = inbox.filter(i => !i.resolved).length;
+
+  const addFeed = (agent, text, project=null) => {
+    setFeed(f => [{ id: `f${Date.now()}`, agent, text, project, t:"now" }, ...f].slice(0,40));
+  };
+
+  /* ---------- HOTKEY: ⌘K / Ctrl+K ---------- */
+  useEffect(() => {
+    const onKey = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletteOpen(o => !o);
+      } else if (e.key === "Escape") {
+        setPaletteOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  /* ---------- COMMAND PALETTE ---------- */
+  const CommandPalette = () => {
+    const [q, setQ] = useState("");
+    const [idx, setIdx] = useState(0);
+    const [mode, setMode] = useState(null); // null | {kind:"assign", task}
+    const inputRef = useRef(null);
+
+    useEffect(() => { if (paletteOpen) setTimeout(()=>inputRef.current?.focus(), 30); }, [paletteOpen]);
+    useEffect(() => { setQ(""); setIdx(0); setMode(null); }, [paletteOpen]);
+
+    if (!paletteOpen) return null;
+
+    // Build candidate list
+    let items = [];
+    if (mode?.kind === "assign") {
+      items = agents.map(a => ({
+        id:`agent-${a.id}`, type:"AssignTarget", label:a.name, hint:a.model, icon:"Bot",
+        action: () => {
+          setTasks(ts => ts.map(t => t.id===mode.task.id ? {...t, assignee:a.name, status: t.status==="Backlog"?"InProgress":t.status} : t));
+          addFeed(a.name, `Assigned task: ${mode.task.title}`, mode.task.project);
+          setPaletteOpen(false);
+        }
+      }));
+    } else {
+      // Modules
+      NAV.forEach(n => items.push({
+        id:`nav-${n.id}`, type:"Module", label:n.label, hint:"Navigate", icon:n.icon,
+        action: () => { setActive(n.id); setPaletteOpen(false); }
+      }));
+      // Projects
+      projects.forEach(p => items.push({
+        id:`proj-${p.id}`, type:"Project", label:p.name, hint:`${p.type} · ${p.status}`, icon:"FolderKanban",
+        accent: PROJECT_TYPES[p.type].color,
+        action: () => { setDrawerProject(p); setPaletteOpen(false); }
+      }));
+      // Tasks (open task → reveal in Tasks view) + "Assign to Agent" subcommand
+      tasks.forEach(t => {
+        const p = projectById[t.project];
+        items.push({
+          id:`task-${t.id}`, type:"Task", label:t.title, hint:`${p?.name||""} · ${t.status} · ${t.assignee}`, icon:"CheckSquare",
+          action: () => { setActive("tasks"); setPaletteOpen(false); },
+          sub: { kind:"assign", task:t, label:"Assign to Agent…" }
+        });
+      });
+      // Agents
+      agents.forEach(a => items.push({
+        id:`agent-${a.id}`, type:"Agent", label:a.name, hint:`${a.model} · ${a.status}`, icon:"Bot",
+        action: () => { setActive("agents"); setPaletteOpen(false); }
+      }));
+      // Docs
+      docs.forEach(d => {
+        const p = projectById[d.project];
+        items.push({
+          id:`doc-${d.id}`, type:"Doc", label:d.title, hint:`${d.type} · ${p?.name||""}`, icon: DOC_ICONS[d.type]||"FileText",
+          action: () => { setActive("docs"); setDocProjectFilter(d.project); setPaletteOpen(false); }
+        });
+      });
+    }
+
+    // Score + filter
+    let scored;
+    if (!q.trim()) {
+      scored = items.slice(0, 30);
+    } else {
+      scored = items
+        .map(it => ({ it, score: Math.max(fuzzyScore(q, it.label), fuzzyScore(q, it.hint||"")*0.6, fuzzyScore(q, it.type)*0.4) }))
+        .filter(x => x.score > 0)
+        .sort((a,b) => b.score - a.score)
+        .slice(0, 30)
+        .map(x => x.it);
+    }
+
+    const safeIdx = Math.min(idx, Math.max(0, scored.length - 1));
+
+    const runItem = (it) => { it.action(); };
+    const enterAssignMode = (it) => { if (it.sub) { setMode(it.sub); setQ(""); setIdx(0); } else { runItem(it); } };
+
+    const onKeyDown = (e) => {
+      if (e.key === "ArrowDown") { e.preventDefault(); setIdx(i => Math.min(scored.length - 1, i + 1)); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); setIdx(i => Math.max(0, i - 1)); }
+      else if (e.key === "Enter") { e.preventDefault(); const it = scored[safeIdx]; if (it) runItem(it); }
+      else if (e.key === "Tab") { e.preventDefault(); const it = scored[safeIdx]; if (it) enterAssignMode(it); }
+      else if (e.key === "Backspace" && q === "" && mode) { e.preventDefault(); setMode(null); }
+    };
+
+    const TYPE_COLOR = { Module:"#a78bfa", Project:"#0ea5e9", Task:"#10b981", Agent:"#f59e0b", Doc:"#9ca3af", AssignTarget:"#f59e0b" };
+
+    return (
+      <div className="fixed inset-0 z-[60] flex items-start justify-center pt-[12vh] px-6">
+        <div className="absolute inset-0 modal-backdrop" onClick={()=>setPaletteOpen(false)} />
+        <div className="relative w-[640px] max-w-full card border-white/10 overflow-hidden" style={{boxShadow:"0 24px 80px rgba(0,0,0,.6)"}}>
+          {mode?.kind === "assign" && (
+            <div className="px-4 pt-3 pb-2 border-b border-white/5 flex items-center gap-2 text-[11px]">
+              <span className="px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/30 font-medium">Assign to Agent</span>
+              <span className="text-gray-500 truncate">→ {mode.task.title}</span>
+              <span className="ml-auto kbd">⌫ back</span>
+            </div>
+          )}
+          <div className="flex items-center gap-3 px-4 py-3 border-b border-white/5">
+            <Icon name="Search" size={16} className="text-gray-500" />
+            <input ref={inputRef} value={q} onChange={e=>{ setQ(e.target.value); setIdx(0); }} onKeyDown={onKeyDown}
+              placeholder={mode ? "Pick an agent…" : "Search projects, tasks, agents, docs…  (Tab = Assign)"}
+              className="flex-1 bg-transparent outline-none text-[14px] placeholder-gray-600" />
+            <span className="kbd">esc</span>
+          </div>
+          <div className="max-h-[420px] overflow-y-auto py-1">
+            {scored.length === 0 ? (
+              <div className="px-4 py-10 text-center text-[12.5px] text-gray-500">No matches for "{q}"</div>
+            ) : scored.map((it, i) => (
+              <div key={it.id}
+                onMouseEnter={()=>setIdx(i)}
+                onClick={()=>runItem(it)}
+                className={`px-3 mx-1 py-2.5 rounded-lg flex items-center gap-3 cursor-pointer ${i===safeIdx ? "bg-violet-600/20 ring-1 ring-violet-500/30" : "hover:bg-white/[0.03]"}`}>
+                <div className="w-7 h-7 rounded-md flex items-center justify-center shrink-0" style={{background:`${TYPE_COLOR[it.type]}1f`, color:TYPE_COLOR[it.type]}}>
+                  <Icon name={it.icon} size={14} />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="text-[13px] text-gray-100 truncate">{it.label}</div>
+                  <div className="text-[11px] text-gray-500 truncate">{it.hint}</div>
+                </div>
+                <span className="text-[10px] uppercase tracking-wider text-gray-600">{it.type==="AssignTarget"?"agent":it.type}</span>
+                {it.sub && i===safeIdx && (
+                  <button onClick={(e)=>{ e.stopPropagation(); enterAssignMode(it); }}
+                    className="text-[10.5px] px-2 py-1 rounded-md border border-amber-500/40 text-amber-300 hover:bg-amber-500/10 flex items-center gap-1">
+                    <Icon name="Bot" size={10}/> Assign <span className="kbd ml-1" style={{padding:"0 4px"}}>⇥</span>
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+          <div className="px-4 py-2 border-t border-white/5 flex items-center gap-3 text-[11px] text-gray-500">
+            <span className="flex items-center gap-1"><span className="kbd">↑↓</span> navigate</span>
+            <span className="flex items-center gap-1"><span className="kbd">↵</span> open</span>
+            {!mode && <span className="flex items-center gap-1"><span className="kbd">⇥</span> assign (on tasks)</span>}
+            <span className="ml-auto text-gray-600">{scored.length} result(s)</span>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  /* ---------- TOP BAR ---------- */
+  const TopBar = () => (
+    <div className="h-14 border-b border-white/5 flex items-center px-5 gap-4 bg-[#0b0b0f] sticky top-0 z-30">
+      <div className="flex items-center gap-2">
+        <div className="w-7 h-7 rounded-md flex items-center justify-center" style={{background:"linear-gradient(135deg,#6d28d9,#0ea5e9)"}}>
+          <Icon name="Command" size={16} className="text-white" />
+        </div>
+        <div className="font-semibold tracking-tight">Command</div>
+        <span className="text-[11px] text-gray-500 ml-1">v0.1 · Master Sanchez</span>
+      </div>
+      <div className="flex-1 max-w-xl mx-6">
+        <div className="relative">
+          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500"><Icon name="Search" size={14} /></span>
+          <input value={search} onChange={e=>setSearch(e.target.value)}
+            onFocus={()=>{ setPaletteOpen(true); }}
+            placeholder="Search projects, tasks, docs, agents…  (⌘K)"
+            className="w-full bg-[#13131a] border border-white/5 focus:border-violet-500/50 outline-none rounded-lg pl-9 pr-16 py-2 text-[13px] placeholder-gray-600" />
+          <span className="absolute right-3 top-1/2 -translate-y-1/2"><span className="kbd">⌘K</span></span>
+        </div>
+      </div>
+      <button onClick={()=>setNewTaskOpen(true)} className="text-[12px] font-medium px-3 py-2 rounded-lg flex items-center gap-1.5"
+        style={{background:"#6d28d9"}}>
+        <Icon name="Plus" size={14} /> New Task
+      </button>
+      <div className="flex items-center gap-2 px-3 py-2 rounded-lg border border-white/5 bg-[#13131a]">
+        <span className="pulse-dot pulse-green" />
+        <span className="text-[12px] text-gray-300">{activeAgents} agents active</span>
+      </div>
+    </div>
+  );
+
+  /* ---------- SIDEBAR ---------- */
+  const Sidebar = () => (
+    <aside className="w-[220px] shrink-0 bg-[#0d0d12] border-r border-white/5 flex flex-col">
+      <div className="flex-1 p-3">
+        <div className="text-[11px] uppercase tracking-wider text-gray-600 px-3 pt-2 pb-2 font-semibold">Modules</div>
+        <nav className="space-y-1">
+          {NAV.map(n => {
+            const isActive = active === n.id;
+            return (
+              <button key={n.id} onClick={()=>setActive(n.id)}
+                className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-[13px] font-medium transition ${isActive ? "pill-active text-white" : "text-gray-400 hover:text-gray-100 hover:bg-white/5"}`}>
+                <Icon name={n.icon} size={16} />
+                <span>{n.label}</span>
+                {n.id==="inbox" && decisionsNeeded>0 && (
+                  <span className="ml-auto text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">{decisionsNeeded}</span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+
+        {installed.length>0 && (
+          <>
+            <div className="text-[11px] uppercase tracking-wider text-gray-600 px-3 pt-5 pb-2 font-semibold">Installed</div>
+            <nav className="space-y-1">
+              {installed.map(t => (
+                <div key={t.id} className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-[13px] font-medium text-gray-400 hover:text-gray-100 hover:bg-white/5 cursor-pointer">
+                  <Icon name={t.icon} size={16} />
+                  <span>{t.name}</span>
+                  <span className="ml-auto text-[10px] text-gray-600">new</span>
+                </div>
+              ))}
+            </nav>
+          </>
+        )}
+      </div>
+      <div className="p-3 border-t border-white/5">
+        <button onClick={()=>setInstallOpen(true)}
+          className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-[13px] font-medium text-gray-300 border border-dashed border-white/10 hover:border-violet-500/40 hover:text-white hover:bg-violet-500/5 transition">
+          <Icon name="Plus" size={14} />
+          <span>Install Tool</span>
+        </button>
+      </div>
+    </aside>
+  );
+
+  /* ---------- LIVE FEED ---------- */
+  const LiveFeed = () => (
+    <aside className={`shrink-0 border-l border-white/5 bg-[#0b0b0f] transition-all duration-200 ${feedOpen ? "w-[320px]" : "w-[44px]"} relative`}>
+      <button onClick={()=>setFeedOpen(o=>!o)}
+        className="absolute -left-3 top-4 w-6 h-6 rounded-full bg-[#13131a] border border-white/10 flex items-center justify-center hover:border-violet-500/50 z-10">
+        <Icon name={feedOpen?"ChevronRight":"ChevronLeft"} size={12} />
+      </button>
+      {feedOpen ? (
+        <div className="h-full flex flex-col">
+          <div className="px-4 py-3 border-b border-white/5 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <span className="pulse-dot pulse-green" />
+              <span className="text-[13px] font-semibold">Live Feed</span>
+            </div>
+            <span className="text-[11px] text-gray-500">{feed.length} events</span>
+          </div>
+          <div className="flex-1 overflow-y-auto scroll-fade py-2">
+            {feed.map(e => (
+              <div key={e.id} className="feed-row px-4 py-2.5">
+                <div className="flex items-center gap-2 text-[11px] text-gray-500">
+                  <span style={{color: e.agent==="Hermes" ? "#0ea5e9" : e.agent==="Claude Code" ? "#6d28d9" : "#10b981"}} className="font-semibold">{e.agent}</span>
+                  <span>·</span>
+                  <span>{e.t}</span>
+                  {e.project && projectById[e.project] && (<><span>·</span><span className="truncate">{projectById[e.project].name}</span></>)}
+                </div>
+                <div className="text-[12.5px] text-gray-200 mt-0.5 leading-snug">{e.text}</div>
+              </div>
+            ))}
+          </div>
+          <div className="p-3 border-t border-white/5 text-[11px] text-gray-500 flex items-center gap-2">
+            <Icon name="Activity" size={12} /> Streaming agent telemetry
+          </div>
+        </div>
+      ) : (
+        <div className="h-full flex flex-col items-center pt-4 gap-3 text-gray-500">
+          <Icon name="Activity" size={16} />
+          <span className="text-[10px] [writing-mode:vertical-rl] tracking-widest uppercase">Live Feed</span>
+        </div>
+      )}
+    </aside>
+  );
+
+  /* ---------- HOME ---------- */
+  const Home = () => (
+    <div className="space-y-6">
+      <div className="grid grid-cols-4 gap-4">
+        <KPI label="Open Tasks"          value={openTasks}        icon="CheckSquare"  accent="#6d28d9" hint="across all projects" />
+        <KPI label="Active Projects"     value={activeProjects}   icon="FolderKanban" accent="#0ea5e9" hint={`${projects.length} total`} />
+        <KPI label="Agent Tasks Running" value={agentTasksRunning} icon="Bot"          accent="#10b981" hint={`${activeAgents} agents online`} />
+        <KPI label="Decisions Needed"    value={decisionsNeeded}  icon="AlertCircle"  accent="#f59e0b" hint="awaiting your input" />
+      </div>
+
+      <div className="grid grid-cols-3 gap-4">
+        <div className="card p-5 col-span-2">
+          <SectionTitle action={<span className="text-[11px] text-gray-500">manually curated</span>}>My Day</SectionTitle>
+          <div className="space-y-2">
+            {myDay.map(item => {
+              const p = projectById[item.project];
+              return (
+                <div key={item.id} className="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-white/5 group">
+                  <button onClick={()=>setMyDay(md=>md.map(x=>x.id===item.id?{...x,done:!x.done}:x))}
+                    className={`w-4 h-4 rounded-md border flex items-center justify-center ${item.done ? "bg-violet-600 border-violet-600" : "border-white/20 group-hover:border-white/40"}`}>
+                    {item.done && <Icon name="Check" size={12} className="text-white" />}
+                  </button>
+                  <span className={`text-[13px] flex-1 ${item.done ? "line-through text-gray-500" : "text-gray-200"}`}>{item.title}</span>
+                  {p && <Badge color={PROJECT_TYPES[p.type].color}>{p.name}</Badge>}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="card p-5">
+          <SectionTitle action={<Icon name="AlertTriangle" size={14} className="text-amber-400" />}>Waiting On Me</SectionTitle>
+          <div className="space-y-2">
+            {inbox.filter(i=>!i.resolved && (i.kind==="Approval"||i.kind==="Decision"||i.kind==="Review")).slice(0,5).map(i => {
+              const p = projectById[i.project];
+              return (
+                <div key={i.id} className="px-3 py-2.5 rounded-lg hover:bg-white/5">
+                  <div className="flex items-center gap-2 text-[11px] text-gray-500">
+                    <Badge color={i.kind==="Approval"?"#f59e0b":i.kind==="Decision"?"#ef4444":"#0ea5e9"}>{i.kind}</Badge>
+                    {p && <span className="truncate">{p.name}</span>}
+                    <span className="ml-auto">{i.when}</span>
+                  </div>
+                  <div className="text-[13px] text-gray-200 mt-1 leading-snug">{i.title}</div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      <div className="card p-5">
+        <SectionTitle action={<button onClick={()=>setActive("agents")} className="text-[11px] text-violet-400 hover:text-violet-300">view agents →</button>}>Agent Feed</SectionTitle>
+        <div className="grid grid-cols-2 gap-x-6 gap-y-1">
+          {feed.slice(0,10).map(e => (
+            <div key={e.id} className="flex items-start gap-3 py-2 border-b border-white/5 last:border-0">
+              <span className="pulse-dot pulse-green mt-1.5" />
+              <div className="flex-1 min-w-0">
+                <div className="text-[11px] text-gray-500 flex items-center gap-1.5">
+                  <span style={{color: e.agent==="Hermes" ? "#0ea5e9" : e.agent==="Claude Code" ? "#6d28d9" : "#10b981"}} className="font-semibold">{e.agent}</span>
+                  <span>·</span><span>{e.t}</span>
+                  {e.project && projectById[e.project] && (<><span>·</span><span className="truncate">{projectById[e.project].name}</span></>)}
+                </div>
+                <div className="text-[12.5px] text-gray-200 leading-snug truncate">{e.text}</div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+
+  /* ---------- PROJECTS ---------- */
+  const Projects = () => (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-xl font-semibold">Projects</h2>
+          <p className="text-[12px] text-gray-500 mt-1">{projects.length} nodes · {activeProjects} active</p>
+        </div>
+        <div className="flex items-center gap-2">
+          {Object.entries(PROJECT_TYPES).map(([k,v]) => (
+            <Badge key={k} color={v.color}>{k}</Badge>
+          ))}
+        </div>
+      </div>
+      <div className="grid grid-cols-3 gap-4">
+        {projects.map(p => {
+          const t = PROJECT_TYPES[p.type];
+          const s = STATUS_RING[p.status];
+          return (
+            <div key={p.id} onClick={()=>setDrawerProject(p)}
+              className="card card-hover p-5 cursor-pointer relative" style={{"--ring": s.color}}>
+              <div className="flex items-start justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-full ring-status flex items-center justify-center text-[10px] font-semibold" style={{"--ring": s.color, color: s.color, background:`${s.color}10`}}>
+                    {p.status[0]}
+                  </div>
+                  <div>
+                    <div className="font-semibold text-[14px] text-gray-100">{p.name}</div>
+                    <div className="text-[11px] text-gray-500 mt-0.5">{p.last}</div>
+                  </div>
+                </div>
+                <Badge color={t.color}>{p.type}</Badge>
+              </div>
+              <p className="text-[12px] text-gray-500 mt-3 leading-snug line-clamp-2">{p.desc}</p>
+              <div className="flex items-center justify-between mt-4">
+                <div className="flex items-center gap-2">
+                  {p.agents.length===0 ? (
+                    <span className="text-[11px] text-gray-600">no agents</span>
+                  ) : p.agents.map(a => (
+                    <span key={a} className="text-[10px] px-2 py-0.5 rounded-md bg-sky-500/10 text-sky-300 border border-sky-500/20 flex items-center gap-1">
+                      <Icon name="Bot" size={10} /> {a}
+                    </span>
+                  ))}
+                </div>
+                <Icon name="ArrowUpRight" size={14} className="text-gray-600" />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+
+  /* ---------- AGENTS ---------- */
+  const Agents = () => (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-xl font-semibold">Agents</h2>
+          <p className="text-[12px] text-gray-500 mt-1">{agents.length} configured · {activeAgents} running</p>
+        </div>
+        <button className="text-[12px] px-3 py-2 rounded-lg bg-[#13131a] border border-white/5 hover:border-violet-500/40 flex items-center gap-1.5">
+          <Icon name="Plus" size={14}/> Add Agent
+        </button>
+      </div>
+      <div className="grid grid-cols-3 gap-4">
+        {agents.map(a => (
+          <div key={a.id} className="card card-hover p-5">
+            <div className="flex items-start justify-between">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-lg flex items-center justify-center text-white"
+                  style={{background: a.name==="Hermes" ? "#0ea5e9" : a.name==="Claude Code" ? "#6d28d9" : "#10b981"}}>
+                  <Icon name="Bot" size={18}/>
+                </div>
+                <div>
+                  <div className="font-semibold text-[14px]">{a.name}</div>
+                  <div className="text-[11px] text-gray-500">{a.model}</div>
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 text-[11px] text-gray-300">
+                <StatusDot status={a.status} /> {a.status}
+              </div>
+            </div>
+            <div className="mt-4 text-[12px] text-gray-400">
+              <span className="text-gray-500">Last:</span> {a.last}
+            </div>
+            <div className="mt-3 flex items-center justify-between text-[11px]">
+              <span className="text-gray-500">Completed today</span>
+              <span className="text-gray-200 font-semibold">{a.today}</span>
+            </div>
+            <div className="divider my-4" />
+            <div className="text-[11px] uppercase tracking-wider text-gray-500 mb-2">History</div>
+            <div className="space-y-1.5">
+              {a.history.slice(0,4).map((h,i)=>(
+                <div key={i} className="text-[12px] text-gray-300 flex items-start gap-2">
+                  <span className="text-gray-600">·</span> <span className="flex-1">{h}</span>
+                </div>
+              ))}
+            </div>
+            <button onClick={()=>addFeed(a.name, "Assigned new task (placeholder)")}
+              className="mt-4 w-full text-[12px] py-2 rounded-lg bg-violet-600/10 border border-violet-500/30 text-violet-300 hover:bg-violet-600/20 flex items-center justify-center gap-1.5">
+              <Icon name="Send" size={12}/> Assign Task
+            </button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+
+  /* ---------- TASKS (KANBAN) ---------- */
+  const COLS = [
+    { id:"Backlog",    label:"Backlog",          accent:"#6b7280" },
+    { id:"InProgress", label:"In Progress",      accent:"#0ea5e9" },
+    { id:"Waiting",    label:"Waiting / Blocked",accent:"#f59e0b" },
+    { id:"Done",       label:"Done",             accent:"#10b981" },
+  ];
+  const PRIORITY = { high:"#ef4444", med:"#f59e0b", low:"#6b7280" };
+
+  const Tasks = () => {
+    const filtered = tasks.filter(t => {
+      if (taskFilter==="Mine") return t.assignee==="Me";
+      if (taskFilter==="Agent Tasks") return t.assignee!=="Me";
+      if (taskFilter==="Blocked") return t.status==="Waiting";
+      return true;
+    });
+    return (
+      <div className="space-y-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-xl font-semibold">Tasks</h2>
+            <p className="text-[12px] text-gray-500 mt-1">{tasks.length} total · {openTasks} open</p>
+          </div>
+          <div className="flex items-center gap-2">
+            <div className="flex bg-[#13131a] border border-white/5 rounded-lg p-1">
+              {["All","Mine","Agent Tasks","Blocked"].map(f => (
+                <button key={f} onClick={()=>setTaskFilter(f)}
+                  className={`px-3 py-1.5 text-[12px] rounded-md ${taskFilter===f ? "bg-violet-600/30 text-white" : "text-gray-400 hover:text-gray-200"}`}>{f}</button>
+              ))}
+            </div>
+            <button onClick={()=>setNewTaskOpen(true)} className="text-[12px] px-3 py-2 rounded-lg flex items-center gap-1.5" style={{background:"#6d28d9"}}>
+              <Icon name="Plus" size={14}/> New Task
+            </button>
+          </div>
+        </div>
+        <div className="grid grid-cols-4 gap-4">
+          {COLS.map(col => {
+            const items = filtered.filter(t => t.status===col.id);
+            return (
+              <div key={col.id} className="card p-3 min-h-[500px]">
+                <div className="flex items-center justify-between px-1 mb-3">
+                  <div className="flex items-center gap-2">
+                    <span className="w-2 h-2 rounded-full" style={{background: col.accent}} />
+                    <span className="text-[12px] font-semibold text-gray-200">{col.label}</span>
+                  </div>
+                  <span className="text-[11px] text-gray-500">{items.length}</span>
+                </div>
+                <div className="space-y-2">
+                  {items.map(t => {
+                    const p = projectById[t.project];
+                    return (
+                      <div key={t.id} className="grab card p-3 border-white/5 hover:border-violet-500/30">
+                        <div className="text-[12.5px] text-gray-200 leading-snug">{t.title}</div>
+                        <div className="flex items-center gap-2 mt-2 text-[11px] text-gray-500">
+                          <span className="w-1.5 h-1.5 rounded-full" style={{background: PRIORITY[t.priority]}} />
+                          {p && <Badge color={PROJECT_TYPES[p.type].color}>{p.name}</Badge>}
+                          <span className="ml-auto flex items-center gap-1">
+                            {t.assignee==="Me" ? <Icon name="User" size={11}/> : <Icon name="Bot" size={11}/>}
+                            {t.assignee}
+                          </span>
+                        </div>
+                        <div className="text-[10px] text-gray-600 mt-1.5">{t.age} old</div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+  };
+
+  /* ---------- INBOX ---------- */
+  const InboxView = () => {
+    const KIND_COLOR = { Approval:"#f59e0b", Review:"#0ea5e9", Decision:"#ef4444", FYI:"#6b7280" };
+    return (
+      <div className="space-y-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-xl font-semibold">Inbox / Decisions</h2>
+            <p className="text-[12px] text-gray-500 mt-1">Nothing moves without you. {decisionsNeeded} item(s) awaiting.</p>
+          </div>
+        </div>
+        <div className="card divide-y divide-white/5">
+          {inbox.map(i => {
+            const p = projectById[i.project];
+            return (
+              <div key={i.id} className={`px-5 py-4 flex items-center gap-4 ${i.resolved?"opacity-50":""}`}>
+                <Badge color={KIND_COLOR[i.kind]}>{i.kind}</Badge>
+                <div className="flex-1 min-w-0">
+                  <div className={`text-[13px] ${i.resolved?"line-through text-gray-500":"text-gray-100"}`}>{i.title}</div>
+                  <div className="text-[11px] text-gray-500 mt-1 flex items-center gap-2">
+                    {p && <span>{p.name}</span>}
+                    <span>·</span>
+                    <span>flagged by {i.flaggedBy}</span>
+                    <span>·</span>
+                    <span>{i.when}</span>
+                  </div>
+                </div>
+                <button onClick={()=>setInbox(arr=>arr.map(x=>x.id===i.id?{...x,resolved:!x.resolved}:x))}
+                  className={`text-[12px] px-3 py-1.5 rounded-lg border ${i.resolved ? "border-white/10 text-gray-400 hover:text-gray-200" : "border-violet-500/40 text-violet-300 hover:bg-violet-500/10"}`}>
+                  {i.resolved ? "Reopen" : "Act"}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+  };
+
+  /* ---------- DOCS ---------- */
+  const Docs = () => {
+    const list = docs.filter(d => docProjectFilter==="all" || d.project===docProjectFilter);
+    return (
+      <div className="flex gap-6">
+        <div className="w-56 shrink-0">
+          <SectionTitle>Projects</SectionTitle>
+          <div className="space-y-1">
+            <button onClick={()=>setDocProjectFilter("all")} className={`w-full text-left px-3 py-2 rounded-lg text-[12.5px] ${docProjectFilter==="all"?"bg-violet-600/20 text-violet-200":"text-gray-400 hover:bg-white/5"}`}>All projects</button>
+            {projects.map(p => (
+              <button key={p.id} onClick={()=>setDocProjectFilter(p.id)}
+                className={`w-full text-left px-3 py-2 rounded-lg text-[12.5px] flex items-center gap-2 ${docProjectFilter===p.id?"bg-violet-600/20 text-violet-200":"text-gray-400 hover:bg-white/5"}`}>
+                <span className="w-1.5 h-1.5 rounded-full" style={{background: PROJECT_TYPES[p.type].color}} />
+                <span className="truncate">{p.name}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="flex-1 space-y-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-xl font-semibold">Docs</h2>
+              <p className="text-[12px] text-gray-500 mt-1">{list.length} doc(s)</p>
+            </div>
+            <button className="text-[12px] px-3 py-2 rounded-lg bg-[#13131a] border border-white/5 hover:border-violet-500/40 flex items-center gap-1.5">
+              <Icon name="Upload" size={14}/> New Doc
+            </button>
+          </div>
+          <div className="grid grid-cols-3 gap-4">
+            {list.map(d => {
+              const p = projectById[d.project];
+              return (
+                <div key={d.id} className="card card-hover p-4 cursor-pointer">
+                  <div className="flex items-start gap-3">
+                    <div className="w-9 h-9 rounded-lg flex items-center justify-center" style={{background:`${PROJECT_TYPES[p.type].color}1f`, color: PROJECT_TYPES[p.type].color}}>
+                      <Icon name={DOC_ICONS[d.type]||"FileText"} size={16}/>
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[13px] font-medium text-gray-100 truncate">{d.title}</div>
+                      <div className="text-[11px] text-gray-500 mt-0.5">{d.type} · {d.modified}</div>
+                    </div>
+                  </div>
+                  <div className="mt-3"><Badge color={PROJECT_TYPES[p.type].color}>{p.name}</Badge></div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  /* ---------- RADAR ---------- */
+  const RadarView = () => {
+    const STATUS = { Watching:"#0ea5e9", Acting:"#10b981", Archived:"#6b7280" };
+    return (
+      <div className="space-y-4">
+        <div>
+          <h2 className="text-xl font-semibold">Radar</h2>
+          <p className="text-[12px] text-gray-500 mt-1">Personal horizon scanner — what to watch.</p>
+        </div>
+        <div className="grid grid-cols-2 gap-4">
+          {radar.map(r => (
+            <div key={r.id} className="card card-hover p-5">
+              <div className="flex items-start justify-between gap-3">
+                <div className="text-[14px] font-semibold leading-snug">{r.topic}</div>
+                <Badge color={STATUS[r.status]}>{r.status}</Badge>
+              </div>
+              <p className="text-[12.5px] text-gray-400 mt-2 leading-snug">{r.why}</p>
+              <div className="mt-4 flex items-center justify-between text-[11px] text-gray-500">
+                <span>added {r.added}</span>
+                <span className="flex items-center gap-1 text-violet-400 hover:text-violet-300 cursor-pointer">
+                  <Icon name="Link2" size={11}/> link
+                </span>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  };
+
+  /* ---------- PROJECT DRAWER ---------- */
+  const Drawer = () => {
+    if (!drawerProject) return null;
+    const p = drawerProject;
+    const t = PROJECT_TYPES[p.type];
+    const s = STATUS_RING[p.status];
+    const linkedTasks = tasks.filter(x => x.project===p.id);
+    return (
+      <div className="fixed inset-0 z-50">
+        <div className="absolute inset-0 modal-backdrop" onClick={()=>setDrawerProject(null)} />
+        <div className="absolute top-0 right-0 h-full w-[480px] bg-[#0d0d12] border-l border-white/5 drawer-shadow overflow-y-auto">
+          <div className="p-5 border-b border-white/5 flex items-start justify-between">
+            <div>
+              <div className="flex items-center gap-2">
+                <Badge color={t.color}>{p.type}</Badge>
+                <Badge color={s.color}>{s.label}</Badge>
+              </div>
+              <h2 className="text-xl font-semibold mt-3">{p.name}</h2>
+              <p className="text-[12px] text-gray-500 mt-1">last activity {p.last}</p>
+            </div>
+            <button onClick={()=>setDrawerProject(null)} className="w-8 h-8 rounded-lg border border-white/5 hover:border-white/20 flex items-center justify-center">
+              <Icon name="X" size={14}/>
+            </button>
+          </div>
+          <div className="p-5 space-y-6">
+            <div>
+              <SectionTitle>Description</SectionTitle>
+              <p className="text-[13px] text-gray-300 leading-relaxed">{p.desc}</p>
+            </div>
+            <div>
+              <SectionTitle>Agents Assigned</SectionTitle>
+              <div className="flex flex-wrap gap-2">
+                {p.agents.length===0 ? <span className="text-[12px] text-gray-500">No agents assigned.</span> :
+                  p.agents.map(a => (
+                    <div key={a} className="px-3 py-1.5 rounded-lg bg-sky-500/10 border border-sky-500/20 text-sky-300 text-[12px] flex items-center gap-1.5">
+                      <Icon name="Bot" size={12}/> {a}
+                    </div>
+                  ))}
+              </div>
+            </div>
+            <div>
+              <SectionTitle>Linked Tasks ({linkedTasks.length})</SectionTitle>
+              <div className="space-y-1.5">
+                {linkedTasks.map(t => (
+                  <div key={t.id} className="flex items-center gap-3 px-3 py-2 rounded-lg bg-white/[0.02]">
+                    <span className="w-1.5 h-1.5 rounded-full" style={{background: PRIORITY[t.priority]}} />
+                    <span className="text-[12.5px] flex-1">{t.title}</span>
+                    <span className="text-[11px] text-gray-500">{t.status}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div>
+              <SectionTitle>Docs</SectionTitle>
+              <div className="space-y-1.5">
+                {p.docs.length===0 ? <span className="text-[12px] text-gray-500">No docs yet.</span> :
+                  p.docs.map(d => (
+                    <div key={d} className="flex items-center gap-2 px-3 py-2 rounded-lg bg-white/[0.02] text-[12.5px]">
+                      <Icon name="FileText" size={12} className="text-gray-500"/> {d}
+                    </div>
+                  ))}
+              </div>
+            </div>
+            <div>
+              <SectionTitle>Notes</SectionTitle>
+              <div className="card p-4 text-[12.5px] text-gray-300 leading-relaxed">{p.notes}</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  /* ---------- INSTALL MODAL ---------- */
+  const InstallModal = () => {
+    if (!installOpen) return null;
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-6">
+        <div className="absolute inset-0 modal-backdrop" onClick={()=>setInstallOpen(false)} />
+        <div className="relative w-[860px] max-w-full card p-6 border-white/10">
+          <div className="flex items-start justify-between mb-5">
+            <div>
+              <h2 className="text-lg font-semibold">Install Tool</h2>
+              <p className="text-[12px] text-gray-500 mt-1">Extend Command with new modules. Architecture is a platform, not a dashboard.</p>
+            </div>
+            <button onClick={()=>setInstallOpen(false)} className="w-8 h-8 rounded-lg border border-white/5 hover:border-white/20 flex items-center justify-center">
+              <Icon name="X" size={14}/>
+            </button>
+          </div>
+          <div className="grid grid-cols-4 gap-3">
+            {INSTALLABLE.map(t => {
+              const isInstalled = installed.find(x=>x.id===t.id);
+              return (
+                <div key={t.id} className="card card-hover p-4 flex flex-col">
+                  <div className="w-10 h-10 rounded-lg flex items-center justify-center mb-3" style={{background:"#6d28d91f", color:"#a78bfa"}}>
+                    <Icon name={t.icon} size={18}/>
+                  </div>
+                  <div className="text-[13px] font-semibold">{t.name}</div>
+                  <div className="text-[11.5px] text-gray-500 mt-1 leading-snug flex-1">{t.desc}</div>
+                  <button onClick={()=>{
+                    if (isInstalled) setInstalled(i=>i.filter(x=>x.id!==t.id));
+                    else { setInstalled(i=>[...i,t]); addFeed("Hermes", `Installed module: ${t.name}`); }
+                  }}
+                    className={`mt-3 text-[11.5px] py-1.5 rounded-md border ${isInstalled ? "border-emerald-500/30 text-emerald-300 bg-emerald-500/10" : "border-violet-500/30 text-violet-300 hover:bg-violet-500/10"}`}>
+                    {isInstalled ? "Installed ✓" : "Install"}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  /* ---------- NEW TASK MODAL ---------- */
+  const NewTaskForm = () => {
+    const [form, setForm] = useState({ title:"", project: projects[0].id, assignee:"Me", priority:"med", notes:"" });
+    if (!newTaskOpen) return null;
+    const submit = () => {
+      if (!form.title.trim()) return;
+      const id = `t${Date.now()}`;
+      setTasks(ts => [{ id, title:form.title, project:form.project, assignee:form.assignee, priority:form.priority, age:"now", status:"Backlog" }, ...ts]);
+      addFeed(form.assignee==="Me"?"Hermes":form.assignee, `New task created: ${form.title}`, form.project);
+      setNewTaskOpen(false);
+    };
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-6">
+        <div className="absolute inset-0 modal-backdrop" onClick={()=>setNewTaskOpen(false)} />
+        <div className="relative w-[520px] max-w-full card p-6 border-white/10">
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-lg font-semibold">New Task</h2>
+            <button onClick={()=>setNewTaskOpen(false)} className="w-8 h-8 rounded-lg border border-white/5 hover:border-white/20 flex items-center justify-center">
+              <Icon name="X" size={14}/>
+            </button>
+          </div>
+          <div className="space-y-3">
+            <div>
+              <label className="text-[11px] uppercase text-gray-500">Title</label>
+              <input autoFocus value={form.title} onChange={e=>setForm({...form,title:e.target.value})}
+                className="mt-1 w-full bg-[#0b0b0f] border border-white/10 focus:border-violet-500/50 outline-none rounded-lg px-3 py-2 text-[13px]" placeholder="What needs to happen?" />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-[11px] uppercase text-gray-500">Project</label>
+                <select value={form.project} onChange={e=>setForm({...form,project:e.target.value})}
+                  className="mt-1 w-full bg-[#0b0b0f] border border-white/10 rounded-lg px-3 py-2 text-[13px]">
+                  {projects.map(p=> <option key={p.id} value={p.id}>{p.name}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="text-[11px] uppercase text-gray-500">Assign to</label>
+                <select value={form.assignee} onChange={e=>setForm({...form,assignee:e.target.value})}
+                  className="mt-1 w-full bg-[#0b0b0f] border border-white/10 rounded-lg px-3 py-2 text-[13px]">
+                  <option>Me</option>
+                  {agents.map(a=> <option key={a.id}>{a.name}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="text-[11px] uppercase text-gray-500">Priority</label>
+                <select value={form.priority} onChange={e=>setForm({...form,priority:e.target.value})}
+                  className="mt-1 w-full bg-[#0b0b0f] border border-white/10 rounded-lg px-3 py-2 text-[13px]">
+                  <option value="high">High</option><option value="med">Medium</option><option value="low">Low</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-[11px] uppercase text-gray-500">Status</label>
+                <input disabled value="Backlog" className="mt-1 w-full bg-[#0b0b0f] border border-white/10 rounded-lg px-3 py-2 text-[13px] text-gray-500" />
+              </div>
+            </div>
+            <div>
+              <label className="text-[11px] uppercase text-gray-500">Notes</label>
+              <textarea value={form.notes} onChange={e=>setForm({...form,notes:e.target.value})}
+                className="mt-1 w-full bg-[#0b0b0f] border border-white/10 rounded-lg px-3 py-2 text-[13px] h-20 resize-none" placeholder="Optional context…" />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button onClick={()=>setNewTaskOpen(false)} className="text-[12px] px-3 py-2 rounded-lg border border-white/10 text-gray-300 hover:bg-white/5">Cancel</button>
+              <button onClick={submit} className="text-[12px] px-4 py-2 rounded-lg text-white" style={{background:"#6d28d9"}}>Create Task</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  /* ---------- RENDER ---------- */
+  const MODULES = { home:Home, projects:Projects, agents:Agents, tasks:Tasks, inbox:InboxView, docs:Docs, radar:RadarView };
+  const Current = MODULES[active] || Home;
+
+  return (
+    <div className="h-screen flex flex-col">
+      <TopBar />
+      <div className="flex-1 flex min-h-0">
+        <Sidebar />
+        <main className="flex-1 overflow-y-auto p-6">
+          <Current />
+        </main>
+        <LiveFeed />
+      </div>
+      <Drawer />
+      <InstallModal />
+      <NewTaskForm />
+      <CommandPalette />
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
+</body>
+</html>
