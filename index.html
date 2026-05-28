@@ -77,6 +77,7 @@ const STATUS_RING = {
 };
 
 const INITIAL_PROJECTS = [
+  { id:"p0", name:"MANO",                     type:"Personal Build", status:"Active",  last:"just now",  agents:["Hermes","Claude Code","Claude Chat"], desc:"Bilingual AI ops platform for Hispanic small businesses. SofIA agent + Twilio + landing + sales pipeline.", tasks:["Landing page — deployed, domain pending","Twilio number provisioning — done","SofIA agent (system prompt + KB + demo) — in progress","Social pipeline (content + posting) — backlog","Plumbing demo script — in progress"], docs:["sofia/01-system-prompt.md","sofia/02-knowledge-base.md","sofia/03-example-qa.md","sofia/04-demo-plumbing.md"], notes:"Tonight: SofIA brain shipped (system prompt + KB + 20 Q&A + bilingual plumbing demo). Master Sanchez deploying landing + DNS in parallel. Founder rate locked: $2,500/6mo for first 20." },
   { id:"p1", name:"Vestra Strategies",        type:"Client Work",    status:"Active",  last:"12m ago", agents:["Hermes","Claude Code"], desc:"Brand strategy + GTM rebuild for boutique strategy firm.", tasks:["Finalize Q3 narrative deck","Audit competitor positioning","Schedule founder interview"], docs:["Vestra-Strategy-v3.md","Brand-Voice-Guide.pdf"], notes:"Founder wants tighter messaging on the AI-first angle." },
   { id:"p2", name:"MISE — iPad Menu Platform",type:"Personal Build", status:"Active",  last:"2h ago",  agents:["Claude Code"],          desc:"Native iPad menu/ordering platform for fine-dining ops.", tasks:["Wire Stripe Connect","Build menu builder v2","Onboarding flow polish"], docs:["MISE-Architecture.md","Menu-Schema.json"], notes:"Camelia is the design partner restaurant." },
   { id:"p3", name:"Camelia Modern Mexican",   type:"Client Work",    status:"Active",  last:"yesterday",agents:["Hermes"],              desc:"Restaurant ops, brand site, and MISE pilot location.", tasks:["Soft-launch event plan","Menu copy pass","POS integration check"], docs:["Camelia-Brand.md","Launch-Plan.pdf"], notes:"Pilot deployment for MISE. Owner needs weekly digest." },
@@ -105,6 +106,13 @@ const INITIAL_AGENTS = [
 ];
 
 const INITIAL_TASKS = [
+  { id:"m1", title:"Landing page — push to prod + verify",     project:"p0", assignee:"Me",           priority:"high",   age:"now", status:"Done" },
+  { id:"m2", title:"DNS — point apex + www to GH Pages",       project:"p0", assignee:"Me",           priority:"high",   age:"now", status:"InProgress" },
+  { id:"m3", title:"Twilio number provisioning",               project:"p0", assignee:"Me",           priority:"high",   age:"2h",  status:"Done" },
+  { id:"m4", title:"SofIA system prompt + KB + demo script",   project:"p0", assignee:"Claude Chat",  priority:"high",   age:"now", status:"InProgress" },
+  { id:"m5", title:"Plumbing demo (bilingual) — rehearse live",project:"p0", assignee:"Me",           priority:"high",   age:"now", status:"InProgress" },
+  { id:"m6", title:"Social pipeline — content + scheduler",    project:"p0", assignee:"Hermes",       priority:"med",    age:"now", status:"Backlog" },
+  { id:"m7", title:"First 20 founder-rate sales calls",        project:"p0", assignee:"Me",           priority:"high",   age:"now", status:"Backlog" },
   { id:"t1", title:"Review MISE PR #142 — menu builder v2",     project:"p2", assignee:"Me",           priority:"high",   age:"2h",  status:"Waiting" },
   { id:"t2", title:"Approve Vestra Q3 narrative deck",           project:"p1", assignee:"Me",           priority:"high",   age:"5h",  status:"Waiting" },
   { id:"t3", title:"Camelia weekly digest",                      project:"p3", assignee:"Hermes",       priority:"med",    age:"1d",  status:"InProgress" },
@@ -119,6 +127,8 @@ const INITIAL_TASKS = [
 ];
 
 const INITIAL_INBOX = [
+  { id:"im1",kind:"Decision", title:"MANO — confirm refund policy (7/14/30 day or none)",  project:"p0", flaggedBy:"Claude Chat", when:"now",     resolved:false },
+  { id:"im2",kind:"Approval", title:"MANO — approve SofIA system prompt v0.1",             project:"p0", flaggedBy:"Claude Chat", when:"now",     resolved:false },
   { id:"i1", kind:"Approval", title:"Approve Vestra Q3 narrative deck",        project:"p1", flaggedBy:"Hermes",      when:"5h ago",  resolved:false },
   { id:"i2", kind:"Review",   title:"Review MISE PR #142 — menu builder v2",   project:"p2", flaggedBy:"Claude Code", when:"2h ago",  resolved:false },
   { id:"i3", kind:"Decision", title:"OEM vs aftermarket parts for IS250",      project:"p6", flaggedBy:"Me",          when:"1d ago",  resolved:false },
@@ -221,7 +231,7 @@ const StatusDot = ({ status }) => {
 
 /* ---------- APP ---------- */
 /* ---------- PERSISTENCE ---------- */
-const LS_KEY = "command.v1";
+const LS_KEY = "command.v2";
 const loadLS = () => {
   try { return JSON.parse(localStorage.getItem(LS_KEY) || "{}"); } catch { return {}; }
 };
